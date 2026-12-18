@@ -24,6 +24,8 @@ public static class MauiProgram
         });
         builder.Services.AddSingleton<IWeatherService, NationalWeatherService>();
         builder.Services.AddSingleton<ILocationService, MauiLocationService>();
+        builder.Services.AddSingleton<ILocationRepository>(_ =>
+            new SqliteLocationRepository(Path.Combine(FileSystem.AppDataDirectory, "gremlin_weather.db3")));
         builder.Services.AddSingleton<IPreferencesStore, MauiPreferencesStore>();
         builder.Services.AddSingleton<ISevereWeatherNotifier, MauiSevereWeatherNotifier>();
         builder.Services.AddSingleton<SevereWeatherAlertMonitor>();

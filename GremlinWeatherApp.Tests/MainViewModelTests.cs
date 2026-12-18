@@ -15,11 +15,12 @@ public sealed class MainViewModelTests
 
         var weather = new FakeWeatherService(_ => Task.FromResult(forecast));
         var location = new FakeLocationService(null);
+        var repo = new InMemoryLocationRepository();
         var prefs = new InMemoryPreferencesStore();
         var notifier = new FakeNotifier();
         using var monitor = new SevereWeatherAlertMonitor(weather, notifier, prefs);
 
-        var vm = new MainViewModel(weather, location, prefs, notifier, monitor);
+        var vm = new MainViewModel(weather, location, repo, prefs, notifier, monitor);
         await vm.InitializeAsync();
 
         Assert.True(vm.HasForecast);
@@ -48,15 +49,62 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
-    public async Task InitializeAsync_FallsBackGracefullyWhenServiceFails()
+    public async Task MultiLocationSaving_SupportsSavingSwitchingAndRemovingMultipleCities()
     {
-        var weather = new FakeWeatherService(_ => Task.FromException<WeatherForecast>(new HttpRequestException("offline")));
+        var seattle = new WeatherLocation("Seattle", "WA", "United States", 47.6062, -122.3321);
+        var austin = new WeatherLocation("Austin", "TX", "United States", 30.2672, -97.7431);
+        var denver = new WeatherLocation("Denver", "CO", "United States", 39.7392, -104.9903);
+
+        var repo = new InMemoryLocationRepository(seattle, isSaved: true);
+        var weather = new FakeWeatherService(loc => Task.FromResult(
+            SampleWeatherProvider.CreateFallbackForecast(loc) with { IsOfflineFallback = false }));
         var location = new FakeLocationService(null);
         var prefs = new InMemoryPreferencesStore();
         var notifier = new FakeNotifier();
         using var monitor = new SevereWeatherAlertMonitor(weather, notifier, prefs);
 
-        var vm = new MainViewModel(weather, location, prefs, notifier, monitor);
+        var vm = new MainViewModel(weather, location, repo, prefs, notifier, monitor);
+        await vm.InitializeAsync();
+
+        Assert.Equal("Seattle", vm.LocationName);
+        Assert.True(vm.IsCurrentLocationSaved);
+        Assert.Single(vm.SavedLocations);
+        Assert.False(vm.ShowSavedLocationsBar);
+
+        // Save two additional cities
+        await vm.SaveLocationAsync(austin);
+        await vm.SaveLocationAsync(denver);
+
+        Assert.Equal(3, vm.SavedLocations.Count);
+        Assert.True(vm.ShowSavedLocationsBar);
+        Assert.Equal("SAVED LOCATIONS (3)", vm.SavedLocationsHeader);
+
+        // Switch to Austin from SavedLocations
+        var austinItem = vm.SavedLocations.Single(s => s.Name == "Austin");
+        await vm.SelectSavedLocationAsync(austinItem);
+
+        Assert.Equal("Austin", vm.LocationName);
+        Assert.True(vm.IsCurrentLocationSaved);
+        Assert.True(vm.SavedLocations.Single(s => s.Name == "Austin").IsActive);
+
+        // Remove active saved city -> falls back to next remaining saved city
+        await vm.RemoveSavedLocationAsync(vm.SavedLocations.Single(s => s.Name == "Austin"));
+        Assert.Equal(2, vm.SavedLocations.Count);
+        Assert.DoesNotContain(vm.SavedLocations, s => s.Name == "Austin");
+        Assert.NotEqual("Austin", vm.LocationName);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_FallsBackGracefullyWhenServiceFails()
+    {
+        var weather = new FakeWeatherService(_ => Task.FromException<WeatherForecast>(new HttpRequestException("offline")));
+        var location = new FakeLocationService(null);
+        var repo = new InMemoryLocationRepository();
+        var prefs = new InMemoryPreferencesStore();
+        var notifier = new FakeNotifier();
+        using var monitor = new SevereWeatherAlertMonitor(weather, notifier, prefs);
+
+        var vm = new MainViewModel(weather, location, repo, prefs, notifier, monitor);
         await vm.InitializeAsync();
 
         Assert.True(vm.HasForecast);
@@ -72,11 +120,12 @@ public sealed class MainViewModelTests
         var weather = new FakeWeatherService(_ =>
             Task.FromException<WeatherForecast>(new UnsupportedLocationException("National Weather Service forecasts are available for U.S. locations only.")));
         var location = new FakeLocationService(null);
+        var repo = new InMemoryLocationRepository();
         var prefs = new InMemoryPreferencesStore();
         var notifier = new FakeNotifier();
         using var monitor = new SevereWeatherAlertMonitor(weather, notifier, prefs);
 
-        var vm = new MainViewModel(weather, location, prefs, notifier, monitor);
+        var vm = new MainViewModel(weather, location, repo, prefs, notifier, monitor);
         await vm.SelectLocationAsync(new WeatherLocation("London", null, "UK", 51.5072, -0.1276));
 
         Assert.True(vm.HasStatusBanner);
@@ -103,11 +152,12 @@ public sealed class MainViewModelTests
             loc => Task.FromResult(SampleWeatherProvider.CreateFallbackForecast(loc) with { IsOfflineFallback = false }),
             [severeAlert]);
         var location = new FakeLocationService(null);
+        var repo = new InMemoryLocationRepository();
         var prefs = new InMemoryPreferencesStore();
         var notifier = new FakeNotifier();
         using var monitor = new SevereWeatherAlertMonitor(weather, notifier, prefs);
 
-        var vm = new MainViewModel(weather, location, prefs, notifier, monitor);
+        var vm = new MainViewModel(weather, location, repo, prefs, notifier, monitor);
 
         await vm.ToggleAlertNotificationsAsync();
 
@@ -123,25 +173,31 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
-    public async Task SelectLocationAsync_PersistsLocationAndRefreshesForecast()
+    public async Task ToggleSaveCurrentLocationAsync_TogglesStarAndPersistsToDatabase()
     {
         var denver = new WeatherLocation("Denver", "CO", "United States", 39.7392, -104.9903);
         var weather = new FakeWeatherService(loc => Task.FromResult(
             SampleWeatherProvider.CreateFallbackForecast(loc) with { IsOfflineFallback = false }));
         var location = new FakeLocationService(denver);
+        var repo = new InMemoryLocationRepository();
         var prefs = new InMemoryPreferencesStore();
         var notifier = new FakeNotifier();
         using var monitor = new SevereWeatherAlertMonitor(weather, notifier, prefs);
 
-        var vm = new MainViewModel(weather, location, prefs, notifier, monitor);
-        vm.IsSearchOpen = true;
-
+        var vm = new MainViewModel(weather, location, repo, prefs, notifier, monitor);
         await vm.SelectLocationAsync(denver);
 
-        Assert.False(vm.IsSearchOpen);
-        Assert.Equal("Denver", vm.LocationName);
-        Assert.Equal(denver, prefs.GetSavedLocation());
-        Assert.Equal(1, weather.ForecastCalls);
+        Assert.False(vm.IsCurrentLocationSaved);
+        Assert.Equal("☆", vm.SaveLocationGlyph);
+
+        await vm.ToggleSaveCurrentLocationAsync();
+        Assert.True(vm.IsCurrentLocationSaved);
+        Assert.Equal("★", vm.SaveLocationGlyph);
+        Assert.Single(vm.SavedLocations);
+
+        await vm.ToggleSaveCurrentLocationAsync();
+        Assert.False(vm.IsCurrentLocationSaved);
+        Assert.Empty(vm.SavedLocations);
     }
 
     private sealed class FakeWeatherService : IWeatherService
@@ -183,6 +239,105 @@ public sealed class MainViewModelTests
 
         public Task<WeatherLocation?> GetCurrentLocationAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(_location);
+    }
+
+    private sealed class InMemoryLocationRepository : ILocationRepository
+    {
+        private sealed record Entry(WeatherLocation Location, bool IsActive, bool IsSaved);
+        private readonly List<Entry> _entries = [];
+
+        public InMemoryLocationRepository(WeatherLocation? initial = null, bool isSaved = false)
+        {
+            if (initial is not null)
+            {
+                _entries.Add(new Entry(initial, IsActive: true, IsSaved: isSaved));
+            }
+        }
+
+        public Task<WeatherLocation?> GetActiveLocationAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_entries.OrderByDescending(e => e.IsActive).ThenByDescending(e => e.IsSaved).FirstOrDefault()?.Location);
+
+        public Task SaveActiveLocationAsync(WeatherLocation location, bool markAsSaved = false, CancellationToken cancellationToken = default)
+        {
+            var existing = FindIndex(location);
+            var wasSaved = existing >= 0 && _entries[existing].IsSaved;
+            for (var i = 0; i < _entries.Count; i++)
+            {
+                _entries[i] = _entries[i] with { IsActive = false };
+            }
+
+            if (existing >= 0)
+            {
+                _entries.RemoveAt(existing);
+            }
+
+            _entries.Insert(0, new Entry(location, IsActive: true, IsSaved: markAsSaved || wasSaved));
+            return Task.CompletedTask;
+        }
+
+        public Task SaveLocationAsync(WeatherLocation location, CancellationToken cancellationToken = default)
+        {
+            var existing = FindIndex(location);
+            var wasActive = existing >= 0 && _entries[existing].IsActive;
+            if (existing >= 0)
+            {
+                _entries[existing] = new Entry(location, IsActive: wasActive, IsSaved: true);
+            }
+            else
+            {
+                _entries.Add(new Entry(location, IsActive: false, IsSaved: true));
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveSavedLocationAsync(WeatherLocation location, CancellationToken cancellationToken = default)
+        {
+            var existing = FindIndex(location);
+            if (existing >= 0)
+            {
+                if (_entries[existing].IsActive)
+                {
+                    _entries[existing] = _entries[existing] with { IsSaved = false };
+                }
+                else
+                {
+                    _entries.RemoveAt(existing);
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> IsLocationSavedAsync(WeatherLocation location, CancellationToken cancellationToken = default)
+        {
+            var existing = FindIndex(location);
+            return Task.FromResult(existing >= 0 && _entries[existing].IsSaved);
+        }
+
+        public Task<IReadOnlyList<WeatherLocation>> GetSavedLocationsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<WeatherLocation>>(
+                _entries.Where(e => e.IsSaved).OrderByDescending(e => e.IsActive).Select(e => e.Location).ToList());
+
+        public Task<IReadOnlyList<WeatherLocation>> GetRecentLocationsAsync(int maxCount = 8, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<WeatherLocation>>(
+                _entries.OrderByDescending(e => e.IsActive).Take(maxCount).Select(e => e.Location).ToList());
+
+        public Task DeleteLocationAsync(WeatherLocation location, CancellationToken cancellationToken = default)
+        {
+            var existing = FindIndex(location);
+            if (existing >= 0)
+            {
+                _entries.RemoveAt(existing);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        private int FindIndex(WeatherLocation location) =>
+            _entries.FindIndex(e =>
+                Math.Abs(Math.Round(e.Location.Latitude, 4) - Math.Round(location.Latitude, 4)) < 0.0001 &&
+                Math.Abs(Math.Round(e.Location.Longitude, 4) - Math.Round(location.Longitude, 4)) < 0.0001);
     }
 
     private sealed class FakeNotifier : ISevereWeatherNotifier

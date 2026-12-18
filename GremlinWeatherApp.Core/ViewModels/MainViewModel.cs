@@ -9,6 +9,7 @@ public sealed class MainViewModel : ObservableObject
 {
     private readonly IWeatherService _weatherService;
     private readonly ILocationService _locationService;
+    private readonly ILocationRepository _locationRepository;
     private readonly IPreferencesStore _preferencesStore;
     private readonly ISevereWeatherNotifier _notifier;
     private readonly SevereWeatherAlertMonitor _alertMonitor;
@@ -24,6 +25,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _isAlertsPanelOpen;
     private bool _isSearching;
     private bool _isCheckingAlerts;
+    private bool _isCurrentLocationSaved;
     private bool _hasStatusBanner;
     private string _statusMessage = string.Empty;
     private string _alertFeedbackMessage = string.Empty;
@@ -33,25 +35,28 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel(
         IWeatherService weatherService,
         ILocationService locationService,
+        ILocationRepository locationRepository,
         IPreferencesStore preferencesStore,
         ISevereWeatherNotifier notifier,
         SevereWeatherAlertMonitor alertMonitor)
     {
         _weatherService = weatherService;
         _locationService = locationService;
+        _locationRepository = locationRepository;
         _preferencesStore = preferencesStore;
         _notifier = notifier;
         _alertMonitor = alertMonitor;
         _uiContext = SynchronizationContext.Current;
 
         _unit = _preferencesStore.GetPreferredUnit();
-        _activeLocation = _preferencesStore.GetSavedLocation() ?? WeatherLocation.Default;
+        _activeLocation = WeatherLocation.Default;
         _alertSettings = _preferencesStore.GetAlertSettings();
 
         HourlyForecast = [];
         DailyForecast = [];
         ActiveAlerts = [];
         SearchResults = [];
+        SavedLocations = [];
         FeaturedCities = new ObservableCollection<WeatherLocation>(WeatherLocation.FeaturedCities);
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync);
@@ -65,6 +70,10 @@ public sealed class MainViewModel : ObservableObject
         SendTestNotificationCommand = new AsyncRelayCommand(SendTestNotificationAsync);
         SearchCitiesCommand = new AsyncRelayCommand(SearchCitiesAsync);
         SelectLocationCommand = new AsyncRelayCommand<WeatherLocation>(SelectLocationAsync);
+        ToggleSaveCurrentLocationCommand = new AsyncRelayCommand(ToggleSaveCurrentLocationAsync);
+        SaveLocationCommand = new AsyncRelayCommand<WeatherLocation>(SaveLocationAsync);
+        SelectSavedLocationCommand = new AsyncRelayCommand<SavedLocationItemViewModel>(SelectSavedLocationAsync);
+        RemoveSavedLocationCommand = new AsyncRelayCommand<SavedLocationItemViewModel>(RemoveSavedLocationAsync);
         UseCurrentLocationCommand = new AsyncRelayCommand(UseCurrentLocationAsync);
 
         _alertMonitor.AlertsChecked += OnBackgroundAlertsChecked;
@@ -74,6 +83,7 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<DailyForecastViewModel> DailyForecast { get; }
     public ObservableCollection<WeatherAlertViewModel> ActiveAlerts { get; }
     public ObservableCollection<WeatherLocation> SearchResults { get; }
+    public ObservableCollection<SavedLocationItemViewModel> SavedLocations { get; }
     public ObservableCollection<WeatherLocation> FeaturedCities { get; }
 
     public AsyncRelayCommand RefreshCommand { get; }
@@ -87,6 +97,10 @@ public sealed class MainViewModel : ObservableObject
     public AsyncRelayCommand SendTestNotificationCommand { get; }
     public AsyncRelayCommand SearchCitiesCommand { get; }
     public AsyncRelayCommand<WeatherLocation> SelectLocationCommand { get; }
+    public AsyncRelayCommand ToggleSaveCurrentLocationCommand { get; }
+    public AsyncRelayCommand<WeatherLocation> SaveLocationCommand { get; }
+    public AsyncRelayCommand<SavedLocationItemViewModel> SelectSavedLocationCommand { get; }
+    public AsyncRelayCommand<SavedLocationItemViewModel> RemoveSavedLocationCommand { get; }
     public AsyncRelayCommand UseCurrentLocationCommand { get; }
 
     public bool IsLoading
@@ -168,6 +182,26 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public bool HasSearchResults => SearchResults.Count > 0;
+    public bool HasSavedLocations => SavedLocations.Count > 0;
+    public bool ShowSavedLocationsBar => SavedLocations.Count > 1;
+    public string SavedLocationsHeader => $"SAVED LOCATIONS ({SavedLocations.Count})";
+
+    public bool IsCurrentLocationSaved
+    {
+        get => _isCurrentLocationSaved;
+        private set
+        {
+            if (SetProperty(ref _isCurrentLocationSaved, value))
+            {
+                OnPropertyChanged(nameof(SaveLocationGlyph));
+                OnPropertyChanged(nameof(SaveLocationTooltip));
+            }
+        }
+    }
+
+    public string SaveLocationGlyph => IsCurrentLocationSaved ? "★" : "☆";
+    public string SaveLocationTooltip => IsCurrentLocationSaved ? "Remove from saved locations" : "Save this location";
+
     public bool HasForecast => _forecast is not null;
     public bool HasActiveAlerts => ActiveAlerts.Count > 0;
 
@@ -314,6 +348,26 @@ public sealed class MainViewModel : ObservableObject
         }
 
         _initialized = true;
+
+        var storedLocation = await _locationRepository.GetActiveLocationAsync();
+        if (storedLocation is null)
+        {
+            var legacyLocation = _preferencesStore.GetSavedLocation();
+            if (legacyLocation is not null)
+            {
+                await _locationRepository.SaveActiveLocationAsync(legacyLocation, markAsSaved: true);
+                storedLocation = legacyLocation;
+            }
+        }
+
+        if (storedLocation is not null)
+        {
+            _activeLocation = storedLocation;
+            OnPropertyChanged(nameof(LocationName));
+            OnPropertyChanged(nameof(LocationSubtitle));
+        }
+
+        await RefreshSavedLocationsAsync();
         await LoadForecastAsync(_activeLocation, showFullLoader: true);
 
         if (_alertSettings.IsEnabled)
@@ -505,7 +559,9 @@ public sealed class MainViewModel : ObservableObject
         }
 
         _activeLocation = location;
-        _preferencesStore.SetSavedLocation(location);
+        await _locationRepository.SaveActiveLocationAsync(location, markAsSaved: false);
+        await RefreshSavedLocationsAsync();
+
         IsSearchOpen = false;
         SearchQuery = string.Empty;
         SearchResults.Clear();
@@ -514,6 +570,58 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(LocationSubtitle));
 
         await LoadForecastAsync(location, showFullLoader: true);
+    }
+
+    public async Task ToggleSaveCurrentLocationAsync()
+    {
+        if (IsCurrentLocationSaved)
+        {
+            await _locationRepository.RemoveSavedLocationAsync(_activeLocation);
+        }
+        else
+        {
+            await _locationRepository.SaveActiveLocationAsync(_activeLocation, markAsSaved: true);
+        }
+
+        await RefreshSavedLocationsAsync();
+    }
+
+    public async Task SaveLocationAsync(WeatherLocation? location)
+    {
+        if (location is null)
+        {
+            return;
+        }
+
+        await _locationRepository.SaveLocationAsync(location);
+        await RefreshSavedLocationsAsync();
+    }
+
+    public async Task SelectSavedLocationAsync(SavedLocationItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await SelectLocationAsync(item.Location);
+    }
+
+    public async Task RemoveSavedLocationAsync(SavedLocationItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        var wasActive = CoordinatesMatch(item.Location, _activeLocation);
+        await _locationRepository.RemoveSavedLocationAsync(item.Location);
+        await RefreshSavedLocationsAsync();
+
+        if (wasActive && SavedLocations.Count > 0)
+        {
+            await SelectLocationAsync(SavedLocations[0].Location);
+        }
     }
 
     public async Task UseCurrentLocationAsync()
@@ -559,7 +667,8 @@ public sealed class MainViewModel : ObservableObject
 
             _forecast = forecastTask.Result;
             _activeLocation = _forecast.Location;
-            _preferencesStore.SetSavedLocation(_activeLocation);
+            await _locationRepository.SaveActiveLocationAsync(_activeLocation, markAsSaved: false);
+            await RefreshSavedLocationsAsync();
             ApplyForecastToPresentation();
 
             if (alertsTask.Result is not null)
@@ -625,6 +734,25 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasActiveAlerts));
         OnPropertyChanged(nameof(AlertBellLabel));
     }
+
+    private async Task RefreshSavedLocationsAsync()
+    {
+        var saved = await _locationRepository.GetSavedLocationsAsync();
+        SavedLocations.Clear();
+        foreach (var loc in saved)
+        {
+            SavedLocations.Add(new SavedLocationItemViewModel(loc, CoordinatesMatch(loc, _activeLocation)));
+        }
+
+        IsCurrentLocationSaved = await _locationRepository.IsLocationSavedAsync(_activeLocation);
+        OnPropertyChanged(nameof(HasSavedLocations));
+        OnPropertyChanged(nameof(ShowSavedLocationsBar));
+        OnPropertyChanged(nameof(SavedLocationsHeader));
+    }
+
+    private static bool CoordinatesMatch(WeatherLocation a, WeatherLocation b) =>
+        Math.Abs(Math.Round(a.Latitude, 4) - Math.Round(b.Latitude, 4)) < 0.0001 &&
+        Math.Abs(Math.Round(a.Longitude, 4) - Math.Round(b.Longitude, 4)) < 0.0001;
 
     private void RaiseAlertSettingsChanged()
     {

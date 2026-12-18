@@ -135,3 +135,18 @@ public sealed class WeatherAlertViewModel : ObservableObject
 
     public string ExpandToggleLabel => IsExpanded ? "Hide details ▴" : "Safety details ▾";
 }
+
+public sealed class SavedLocationItemViewModel
+{
+    public SavedLocationItemViewModel(WeatherLocation location, bool isActive)
+    {
+        Location = location;
+        IsActive = isActive;
+    }
+
+    public WeatherLocation Location { get; }
+    public bool IsActive { get; }
+    public string Name => Location.Name;
+    public string DisplayName => Location.DisplayName;
+    public string Subtitle => Location.Subtitle;
+}
