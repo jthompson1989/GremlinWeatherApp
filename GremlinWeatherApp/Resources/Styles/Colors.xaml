@@ -1,0 +1,52 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+
+    <!-- Dark Obsidian & Midnight Weather Palette -->
+    <Color x:Key="CanvasTop">#0F172A</Color>
+    <Color x:Key="CanvasBottom">#080C15</Color>
+    <Color x:Key="SurfaceCard">#131C2E</Color>
+    <Color x:Key="SurfaceHeroTop">#1B2944</Color>
+    <Color x:Key="SurfaceHeroBottom">#121A2D</Color>
+    <Color x:Key="SurfaceElevated">#1B263D</Color>
+    <Color x:Key="SurfacePill">#182236</Color>
+    <Color x:Key="SurfaceActiveHour">#1D3557</Color>
+    <Color x:Key="SurfaceBorder">#24324D</Color>
+    <Color x:Key="SurfaceDivider">#1D2940</Color>
+
+    <Color x:Key="AccentSky">#38BDF8</Color>
+    <Color x:Key="AccentIndigo">#818CF8</Color>
+    <Color x:Key="AccentWarm">#F59E0B</Color>
+    <Color x:Key="BannerBg">#291E12</Color>
+    <Color x:Key="BannerBorder">#92400E</Color>
+    <Color x:Key="BannerText">#FDE68A</Color>
+
+    <Color x:Key="TextPrimary">#F8FAFC</Color>
+    <Color x:Key="TextSecondary">#94A3B8</Color>
+    <Color x:Key="TextMuted">#64748B</Color>
+
+    <!-- Standard MAUI theme tokens kept dark-first -->
+    <Color x:Key="Primary">#38BDF8</Color>
+    <Color x:Key="PrimaryDark">#38BDF8</Color>
+    <Color x:Key="PrimaryDarkText">#080C15</Color>
+    <Color x:Key="Secondary">#1E293B</Color>
+    <Color x:Key="SecondaryDarkText">#93C5FD</Color>
+    <Color x:Key="Tertiary">#0F172A</Color>
+
+    <Color x:Key="White">#F8FAFC</Color>
+    <Color x:Key="Black">#080C15</Color>
+    <Color x:Key="OffBlack">#0B0F1A</Color>
+    <Color x:Key="Gray100">#E2E8F0</Color>
+    <Color x:Key="Gray200">#CBD5E1</Color>
+    <Color x:Key="Gray300">#94A3B8</Color>
+    <Color x:Key="Gray400">#64748B</Color>
+    <Color x:Key="Gray500">#475569</Color>
+    <Color x:Key="Gray600">#334155</Color>
+    <Color x:Key="Gray900">#1E293B</Color>
+    <Color x:Key="Gray950">#0F172A</Color>
+
+    <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}" />
+    <SolidColorBrush x:Key="SurfaceCardBrush" Color="{StaticResource SurfaceCard}" />
+    <SolidColorBrush x:Key="SurfaceBorderBrush" Color="{StaticResource SurfaceBorder}" />
+</ResourceDictionary>

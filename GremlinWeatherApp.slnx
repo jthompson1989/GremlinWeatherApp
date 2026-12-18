@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="GremlinWeatherApp.Core/GremlinWeatherApp.Core.csproj" />
+  <Project Path="GremlinWeatherApp.Tests/GremlinWeatherApp.Tests.csproj" />
+  <Project Path="GremlinWeatherApp/GremlinWeatherApp.csproj" />
+</Solution>
