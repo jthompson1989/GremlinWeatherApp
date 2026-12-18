@@ -30,7 +30,9 @@
             IsRefreshing="{Binding IsRefreshing}"
             Command="{Binding RefreshCommand}">
 
-            <ScrollView VerticalScrollBarVisibility="Never">
+            <ScrollView
+                x:Name="MainScrollView"
+                VerticalScrollBarVisibility="Never">
                 <VerticalStackLayout
                     Padding="20,18,20,36"
                     Spacing="18"
@@ -38,29 +40,31 @@
                     HorizontalOptions="Fill">
 
                     <!-- Top Bar: Gremlin Logo + Active City + Action Controls -->
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                        <Border
-                            WidthRequest="44"
-                            HeightRequest="44"
-                            BackgroundColor="#0B0F1A"
-                            Stroke="{StaticResource SurfaceBorder}"
-                            StrokeThickness="1"
-                            StrokeShape="RoundRectangle 13"
-                            Padding="0"
-                            VerticalOptions="Center">
-                            <Image
-                                Source="gremlin_logo.png"
-                                Aspect="AspectFill"
-                                WidthRequest="42"
-                                HeightRequest="42"
-                                SemanticProperties.Description="Gremlin Weather logo" />
-                        </Border>
+                    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
 
-                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+ 
+                        <VerticalStackLayout Grid.Row="1" Grid.Column="1" Spacing="2" VerticalOptions="Center">
                             <VerticalStackLayout.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding ToggleSearchCommand}" />
                             </VerticalStackLayout.GestureRecognizers>
                             <HorizontalStackLayout Spacing="6">
+                                <Border
+                                    WidthRequest="44"
+                                    HeightRequest="44"
+                                    BackgroundColor="#0B0F1A"
+                                    Stroke="{StaticResource SurfaceBorder}"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 13"
+                                    Padding="0"
+                                    VerticalOptions="Center">
+                                    <Image
+                                       Source="gremlin_logo.png"
+                                       Aspect="AspectFill"
+                                       WidthRequest="42"
+                                       HeightRequest="42"
+                                       SemanticProperties.Description="Gremlin Weather logo" />
+
+                                </Border>
                                 <Label
                                     Text="{Binding LocationName}"
                                     FontFamily="OpenSansSemibold"
@@ -80,7 +84,23 @@
                                 LineBreakMode="TailTruncation" />
                         </VerticalStackLayout>
 
-                        <HorizontalStackLayout Grid.Column="2" Spacing="6" VerticalOptions="Center">
+                        <HorizontalStackLayout Grid.Row="2" Grid.Column="2" Spacing="6" VerticalOptions="Center">
+                            <Button
+                                Text="{Binding SaveLocationGlyph}"
+                                Style="{StaticResource ActionPillButton}"
+                                FontSize="16"
+                                Command="{Binding ToggleSaveCurrentLocationCommand}"
+                                SemanticProperties.Description="{Binding SaveLocationTooltip}">
+                                <Button.Triggers>
+                                    <DataTrigger
+                                        TargetType="Button"
+                                        Binding="{Binding IsCurrentLocationSaved}"
+                                        Value="True">
+                                        <Setter Property="BorderColor" Value="{StaticResource AccentWarm}" />
+                                        <Setter Property="TextColor" Value="{StaticResource AccentWarm}" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
                             <Button
                                 Text="{Binding AlertBellLabel}"
                                 Style="{StaticResource ActionPillButton}"
@@ -108,7 +128,7 @@
                                 Text="🔍"
                                 Style="{StaticResource ActionPillButton}"
                                 Command="{Binding ToggleSearchCommand}"
-                                SemanticProperties.Description="Search city" />
+                                SemanticProperties.Description="Search and manage saved locations" />
                             <Button
                                 Text="📍"
                                 Style="{StaticResource ActionPillButton}"
@@ -128,6 +148,40 @@
                                 SemanticProperties.Description="Refresh weather" />
                         </HorizontalStackLayout>
                     </Grid>
+
+                    <!-- Quick Switcher Bar for Multiple Saved Locations -->
+                    <ScrollView
+                        IsVisible="{Binding ShowSavedLocationsBar}"
+                        Orientation="Horizontal"
+                        HorizontalScrollBarVisibility="Never">
+                        <HorizontalStackLayout
+                            Spacing="8"
+                            BindableLayout.ItemsSource="{Binding SavedLocations}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SavedLocationItemViewModel">
+                                    <Button
+                                        Text="{Binding Name}"
+                                        Style="{StaticResource ActionPillButton}"
+                                        HeightRequest="34"
+                                        MinimumHeightRequest="34"
+                                        Padding="14,0"
+                                        Command="{Binding SelectSavedLocationCommand, Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, x:DataType=vm:MainViewModel}"
+                                        CommandParameter="{Binding .}">
+                                        <Button.Triggers>
+                                            <DataTrigger
+                                                TargetType="Button"
+                                                Binding="{Binding IsActive}"
+                                                Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource SurfaceActiveHour}" />
+                                                <Setter Property="BorderColor" Value="{StaticResource AccentSky}" />
+                                                <Setter Property="TextColor" Value="{StaticResource AccentSky}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                    </ScrollView>
 
                     <!-- Collapsible Severe Weather Push Notifications Panel -->
                     <Border
@@ -288,8 +342,8 @@
                                                     Command="{Binding SelectLocationCommand, Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, x:DataType=vm:MainViewModel}"
                                                     CommandParameter="{Binding .}" />
                                             </Border.GestureRecognizers>
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <VerticalStackLayout Spacing="2">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                                                     <Label
                                                         Text="{Binding Name}"
                                                         FontFamily="OpenSansSemibold"
@@ -299,9 +353,21 @@
                                                         FontSize="12"
                                                         TextColor="{StaticResource TextSecondary}" />
                                                 </VerticalStackLayout>
-                                                <Label
+                                                <Button
                                                     Grid.Column="1"
-                                                    Text="Select →"
+                                                    Text="+ Save"
+                                                    Style="{StaticResource ActionPillButton}"
+                                                    HeightRequest="32"
+                                                    MinimumHeightRequest="32"
+                                                    Padding="10,0"
+                                                    BorderColor="{StaticResource AccentWarm}"
+                                                    TextColor="{StaticResource AccentWarm}"
+                                                    VerticalOptions="Center"
+                                                    Command="{Binding SaveLocationCommand, Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, x:DataType=vm:MainViewModel}"
+                                                    CommandParameter="{Binding .}" />
+                                                <Label
+                                                    Grid.Column="2"
+                                                    Text="View →"
                                                     FontSize="12"
                                                     TextColor="{StaticResource AccentSky}"
                                                     VerticalOptions="Center" />
@@ -309,6 +375,81 @@
                                         </Border>
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+
+                            <!-- Saved Locations Manager (persisted in local SQLite DB) -->
+                            <VerticalStackLayout
+                                IsVisible="{Binding HasSavedLocations}"
+                                Spacing="8">
+                                <Label
+                                    Text="{Binding SavedLocationsHeader}"
+                                    Style="{StaticResource SectionEyebrow}" />
+                                <VerticalStackLayout
+                                    Spacing="6"
+                                    BindableLayout.ItemsSource="{Binding SavedLocations}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SavedLocationItemViewModel">
+                                            <Border
+                                                BackgroundColor="{StaticResource SurfaceElevated}"
+                                                Stroke="{StaticResource SurfaceBorder}"
+                                                StrokeThickness="1"
+                                                StrokeShape="RoundRectangle 12"
+                                                Padding="12,8">
+                                                <Border.Triggers>
+                                                    <DataTrigger
+                                                        TargetType="Border"
+                                                        Binding="{Binding IsActive}"
+                                                        Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{StaticResource SurfaceActiveHour}" />
+                                                        <Setter Property="Stroke" Value="{StaticResource AccentSky}" />
+                                                    </DataTrigger>
+                                                </Border.Triggers>
+                                                <Border.GestureRecognizers>
+                                                    <TapGestureRecognizer
+                                                        Command="{Binding SelectSavedLocationCommand, Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, x:DataType=vm:MainViewModel}"
+                                                        CommandParameter="{Binding .}" />
+                                                </Border.GestureRecognizers>
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                    <VerticalStackLayout Spacing="1" VerticalOptions="Center">
+                                                        <Label
+                                                            Text="{Binding DisplayName}"
+                                                            FontFamily="OpenSansSemibold"
+                                                            FontSize="14.5"
+                                                            TextColor="{StaticResource TextPrimary}" />
+                                                        <Label
+                                                            Text="{Binding Subtitle}"
+                                                            FontSize="11.5"
+                                                            TextColor="{StaticResource TextSecondary}" />
+                                                    </VerticalStackLayout>
+                                                    <Label
+                                                        Grid.Column="1"
+                                                        Text="ACTIVE"
+                                                        IsVisible="{Binding IsActive}"
+                                                        FontFamily="OpenSansSemibold"
+                                                        FontSize="10"
+                                                        CharacterSpacing="0.8"
+                                                        TextColor="{StaticResource AccentSky}"
+                                                        VerticalOptions="Center" />
+                                                    <Button
+                                                        Grid.Column="2"
+                                                        Text="✕"
+                                                        Style="{StaticResource ActionPillButton}"
+                                                        WidthRequest="32"
+                                                        HeightRequest="32"
+                                                        MinimumWidthRequest="32"
+                                                        MinimumHeightRequest="32"
+                                                        Padding="0"
+                                                        FontSize="13"
+                                                        TextColor="{StaticResource TextSecondary}"
+                                                        VerticalOptions="Center"
+                                                        Command="{Binding RemoveSavedLocationCommand, Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, x:DataType=vm:MainViewModel}"
+                                                        CommandParameter="{Binding .}"
+                                                        SemanticProperties.Description="Remove saved location" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
                             </VerticalStackLayout>
 
                             <!-- Quick Featured Cities -->
@@ -524,77 +665,80 @@
                                     VerticalOptions="Center" />
                             </Grid>
 
-                            <CollectionView
-                                ItemsSource="{Binding HourlyForecast}"
-                                ItemsLayout="HorizontalList"
+                            <ScrollView
+                                x:Name="HourlyScrollView"
+                                Orientation="Horizontal"
                                 HeightRequest="134"
-                                HorizontalScrollBarVisibility="Never"
-                                SelectionMode="None">
-                                <CollectionView.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:HourlyForecastViewModel">
-                                        <Border
-                                            WidthRequest="74"
-                                            Margin="0,0,10,0"
-                                            Padding="8,12"
-                                            BackgroundColor="{StaticResource SurfaceElevated}"
-                                            Stroke="{StaticResource SurfaceBorder}"
-                                            StrokeThickness="1"
-                                            StrokeShape="RoundRectangle 18">
-                                            <Border.Triggers>
-                                                <DataTrigger
-                                                    TargetType="Border"
-                                                    Binding="{Binding IsCurrentHour}"
-                                                    Value="True">
-                                                    <Setter Property="BackgroundColor" Value="{StaticResource SurfaceActiveHour}" />
-                                                    <Setter Property="Stroke" Value="{StaticResource AccentSky}" />
-                                                </DataTrigger>
-                                            </Border.Triggers>
+                                HorizontalScrollBarVisibility="Never">
+                                <HorizontalStackLayout
+                                    Spacing="10"
+                                    BindableLayout.ItemsSource="{Binding HourlyForecast}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:HourlyForecastViewModel">
+                                            <Border
+                                                WidthRequest="74"
+                                                HeightRequest="132"
+                                                Padding="8,12"
+                                                BackgroundColor="{StaticResource SurfaceElevated}"
+                                                Stroke="{StaticResource SurfaceBorder}"
+                                                StrokeThickness="1"
+                                                StrokeShape="RoundRectangle 18">
+                                                <Border.Triggers>
+                                                    <DataTrigger
+                                                        TargetType="Border"
+                                                        Binding="{Binding IsCurrentHour}"
+                                                        Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{StaticResource SurfaceActiveHour}" />
+                                                        <Setter Property="Stroke" Value="{StaticResource AccentSky}" />
+                                                    </DataTrigger>
+                                                </Border.Triggers>
 
-                                            <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
-                                                <Label
-                                                    Text="{Binding TimeLabel}"
-                                                    FontFamily="OpenSansSemibold"
-                                                    FontSize="12"
-                                                    TextColor="{StaticResource TextSecondary}"
-                                                    HorizontalTextAlignment="Center">
-                                                    <Label.Triggers>
-                                                        <DataTrigger
-                                                            TargetType="Label"
-                                                            Binding="{Binding IsCurrentHour}"
-                                                            Value="True">
-                                                            <Setter Property="TextColor" Value="{StaticResource AccentSky}" />
-                                                        </DataTrigger>
-                                                    </Label.Triggers>
-                                                </Label>
+                                                <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
+                                                    <Label
+                                                        Text="{Binding TimeLabel}"
+                                                        FontFamily="OpenSansSemibold"
+                                                        FontSize="12"
+                                                        TextColor="{StaticResource TextSecondary}"
+                                                        HorizontalTextAlignment="Center">
+                                                        <Label.Triggers>
+                                                            <DataTrigger
+                                                                TargetType="Label"
+                                                                Binding="{Binding IsCurrentHour}"
+                                                                Value="True">
+                                                                <Setter Property="TextColor" Value="{StaticResource AccentSky}" />
+                                                            </DataTrigger>
+                                                        </Label.Triggers>
+                                                    </Label>
 
-                                                <Label
-                                                    Grid.Row="1"
-                                                    Text="{Binding IconGlyph}"
-                                                    FontSize="26"
-                                                    HorizontalTextAlignment="Center"
-                                                    VerticalTextAlignment="Center" />
+                                                    <Label
+                                                        Grid.Row="1"
+                                                        Text="{Binding IconGlyph}"
+                                                        FontSize="26"
+                                                        HorizontalTextAlignment="Center"
+                                                        VerticalTextAlignment="Center" />
 
-                                                <Label
-                                                    Grid.Row="2"
-                                                    Text="{Binding PrecipitationDisplay}"
-                                                    FontFamily="OpenSansSemibold"
-                                                    FontSize="11"
-                                                    HeightRequest="15"
-                                                    TextColor="{StaticResource AccentSky}"
-                                                    HorizontalTextAlignment="Center" />
+                                                    <Label
+                                                        Grid.Row="2"
+                                                        Text="{Binding PrecipitationDisplay}"
+                                                        FontFamily="OpenSansSemibold"
+                                                        FontSize="11"
+                                                        HeightRequest="15"
+                                                        TextColor="{StaticResource AccentSky}"
+                                                        HorizontalTextAlignment="Center" />
 
-                                                <Label
-                                                    Grid.Row="3"
-                                                    Text="{Binding TemperatureDisplay}"
-                                                    FontFamily="OpenSansSemibold"
-                                                    FontSize="16"
-                                                    TextColor="{StaticResource TextPrimary}"
-                                                    HorizontalTextAlignment="Center" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </CollectionView.ItemTemplate>
-                            </CollectionView>
+                                                    <Label
+                                                        Grid.Row="3"
+                                                        Text="{Binding TemperatureDisplay}"
+                                                        FontFamily="OpenSansSemibold"
+                                                        FontSize="16"
+                                                        TextColor="{StaticResource TextPrimary}"
+                                                        HorizontalTextAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </HorizontalStackLayout>
+                            </ScrollView>
                         </VerticalStackLayout>
                     </Border>
 
